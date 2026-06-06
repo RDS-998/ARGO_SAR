@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Argos SAR | Ricerca e Soccorso Protezione Civile AI</title>
+    <meta name="description" content="Piattaforma avanzata per l'analisi visiva e cromatica di immagini SAR (Search and Rescue). Supporto AI per la Protezione Civile.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <!-- Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/exif-js"></script>
+    <!-- Leaflet Map & Heatmap Plugin -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+    <!-- 3D Engine -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.158.0/three.min.js"></script>
+    <link rel="icon" type="image/png" href="logo.png">
+</head>
+
+<body class="light-theme">
+    <div class="app-container">
+        <!-- Mobile Header -->
+        <div class="mobile-top-bar hidden">
+            <button id="btn-mobile-menu" class="btn-icon">☰</button>
+            <div class="mobile-logo">
+                <img src="logo.png" alt="Logo" width="30">
+                <span>ARGOS</span>
+            </div>
+        </div>
+
+        <!-- Sidebar Navigation -->
+
+        <nav class="sidebar">
+            <div class="logo">
+                <img src="logo.png" alt="Argos Logo" class="app-logo">
+                <span class="logo-text">ARGOS</span>
+            </div>
+
+
+            <ul class="nav-links">
+                <li class="active"><a href="#" id="nav-analyze" data-view="batch"><span class="icon">📁</span> Strumenti Analisi</a></li>
+                <li><a href="#" id="nav-geomatica" data-view="geomatica"><span class="icon">🛰️</span> Geomatica e Telerilevamento</a></li>
+                <li><a href="#" id="nav-live" data-view="live"><span class="icon">🔴</span> Live Stream</a></li>
+                <li><a href="#" id="nav-history" data-view="history"><span class="icon">🕒</span> Cronologia</a></li>
+                <li><a href="#" id="nav-settings" data-view="settings"><span class="icon">⚙️</span> Impostazioni</a></li>
+            </ul>
+            <div class="sidebar-footer">
+                <p>v1.0.0 Beta</p>
+            </div>
+        </nav>
+
+        <!-- Main Content Area -->
+        <main class="content">
+            <header class="header">
+                <div class="header-info">
+                    <div class="header-main-row">
+                        <h1>Argos SAR <span class="badge-sar">Protezione Civile</span></h1>
+                        <div id="ops-banner" class="ops-banner card-sm">
+                            <div class="ops-date-box">
+                                <span id="ops-day" class="ops-day">MAR</span>
+                                <span id="ops-date" class="ops-date">01 APR 2026</span>
+                            </div>
+                            <div class="ops-time-box">
+                                <span id="ops-time" class="ops-time">12:00:00</span>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="subtitle">Analisi massiva immagini per Ricerca e Soccorso (SAR)</p>
+                </div>
+                <div class="header-performance">
+                    <div class="perf-item">
+                        <span class="perf-label">AI ENGINE</span>
+                        <span class="perf-val" id="ai-engine-status">WEBGL-2.0</span>
+                    </div>
+                    <div class="perf-item">
+                        <span class="perf-label">CPU/GPU LOAD</span>
+                        <div class="perf-bar-mini"><div id="ai-load-fill" style="width: 15%"></div></div>
+                    </div>
+                    <div class="perf-item">
+                        <span class="perf-label">PROCESS FPS</span>
+                        <span class="perf-val" id="ai-global-fps">0</span>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <button class="btn-secondary" id="btn-toggle-theme">🌓 Giorno/Notte</button>
+                    <button class="btn-secondary" id="btn-open-folder">📂 Apri Cartella</button>
+                    <button class="btn-primary" id="btn-upload">📁 Analisi Singola</button>
+                    <input type="file" id="file-input" accept="image/*" hidden>
+                    <input type="file" id="thermal-input" accept="image/*" multiple hidden>
+                </div>
+
+            </header>
+
+            <!-- FILTERS PANEL -->
+            <section class="card filters-panel">
+                <div class="filters-row">
+                    <div class="filter-segment">
+                        <label>OGGETTI DA CERCARE:</label>
+                        <div class="checkbox-row">
+                            <label class="checkbox-item"><input type="checkbox" id="check-person" checked> PERSONA</label>
+                            <label class="checkbox-item"><input type="checkbox" id="check-vehicle"> VEICOLI</label>
+                        </div>
+                    </div>
+                    
+                    <div class="filter-segment target-library-segment">
+                        <label>LIBRERIA TARGET INTELLIGENTE (SMART SAR):</label>
+                        <div class="target-grid">
+                            <button class="target-btn active" data-target="person" title="Persona">🧍‍♂️ Persona</button>
+                            <button class="target-btn" data-target="boat" title="Imbarcazione">🚤 Barca</button>
+                            <button class="target-btn" data-target="tent" title="Tenda/Rifugio">🏕️ Tenda</button>
+                            <button class="target-btn" data-target="backpack" title="Zaino">🎒 Zaino</button>
+                            <button class="target-btn" data-target="dog" title="Cane/Animale">🐕 Animale</button>
+                            <button class="target-btn" data-target="signal" title="Segnali SOS/Fumo">🚩 SOS</button>
+                        </div>
+                    </div>
+
+                    <div class="filter-segment">
+                        <label>RICERCA LIBERA:</label>
+                        <input type="text" id="batch-custom-search" placeholder="Es: umbrella, car, helmet...">
+                    </div>
+
+
+                    <div class="filter-segment">
+                        <label>RICERCA COLORE (RESCUE TARGET):</label>
+                        <div class="color-picker-box">
+                            <input type="color" id="search-color" value="#ff4400">
+                            <div class="tolerance-control">
+                                <span>Tolleranza:</span>
+                                <input type="range" id="color-tolerance" min="10" max="100" value="30">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="filter-segment actions-segment">
+                        <div class="export-row">
+                            <button class="btn-secondary" id="btn-export-csv" disabled>📊 Report CSV</button>
+                            <button class="btn-secondary" id="btn-export-kml" disabled>🛰️ Esporta KML</button>
+                        </div>
+                        <button class="btn-run" id="btn-run-batch" disabled>Inizia Analisi Massiva</button>
+                    </div>
+                </div>
+
+                <div class="sar-controls-bar">
+                    <div class="control-item">
+                        <input type="checkbox" id="enable-audio" checked>
+                        <label for="enable-audio">🔊 Sonoro</label>
+                    </div>
+                    <div class="control-item">
+                        <input type="checkbox" id="enable-voice" checked>
+                        <label for="enable-voice">🗣️ Sintesi Vocale AI</label>
+                    </div>
+                    <div class="control-item">
+                        <label>Filtro Contrasto SAR:</label>
+                        <select id="sar-filter" class="sar-select">
+                            <option value="none">Nessun Filtro</option>
+                            <option value="dehaze">Dehaze (Ottimizza Nebbia)</option>
+                            <option value="high-contrast">Contrasto Elevato (SAR)</option>
+                            <option value="thermal-white">Termico: White-Hot (Classico)</option>
+                            <option value="thermal-iron">Termico: Ironbow (Avanzato)</option>
+                        </select>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TACTICAL MAP AREA -->
+            <section class="card map-card">
+                <div class="card-header">
+                    <h2>📍 MAPPA TATTICA RITROVAMENTI</h2>
+                    <button class="btn-secondary btn-sm" id="btn-toggle-heat">📈 Mappa Densità</button>
+                    <button class="btn-thermal btn-sm" id="btn-thermal-load">🌡️ Analisi Termica</button>
+                    <button class="btn-secondary btn-sm" id="btn-draw-path">🛤️ Traccia Volo</button>
+                    <button class="btn-secondary btn-sm" id="btn-clear-map">Reset Mappa</button>
+                </div>
+                <div id="mission-map" style="height: 450px; width: 100%; border-radius: 8px; margin-top: 1rem; border: 1px solid var(--border);"></div>
+            </section>
+
+
+
+            <div id="processing-status" class="processing-status hidden">
+                <span class="spinner"></span>
+                <span id="status-text">Inizializzazione AI...</span>
+            </div>
+
+            <div id="progress-container" class="progress-container-full hidden">
+                <div class="progress-bar-fill" id="batch-progress" style="width: 0%"></div>
+                <span id="progress-text">Processati: 0/0</span>
+            </div>
+
+            <!-- GEOMATICA SECTION -->
+
+            <!-- Results Grid for SAR -->
+            <section id="results-grid" class="results-grid hidden">
+                <!-- Matches will appear here -->
+            </section>
+
+            <!-- Live Stream View (Hidden by default) -->
+            <section id="live-section" class="live-view hidden">
+                <div class="card live-player-card">
+                    <div class="card-header">
+                        <div class="live-status">🔴 LIVE FEED</div>
+                        <div class="stream-controls">
+                            <input type="text" id="stream-url" placeholder="URL HLS (.m3u8) o RTMP (tramite proxy/HLS)..." value="https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8">
+                            <button class="btn-primary" id="btn-start-live">Connetti</button>
+                        </div>
+                    </div>
+                    <div class="video-wrapper">
+                        <video id="live-video" muted playsinline></video>
+                        <canvas id="live-overlay"></canvas>
+                        <div id="live-detections" class="detection-overlay"></div>
+                    </div>
+                </div>
+
+                <div class="card drone-bridge-card">
+                    <div class="card-header">
+                        <h2>🛰️ HUB DI TRASMISSIONE DRONE</h2>
+                        <span class="badge-sar">RTMP Server Status: OFFLINE (Ponte Necessario)</span>
+                    </div>
+                    <div class="bridge-grid">
+                        <div class="bridge-info">
+                            <h3>1. Configura il Link nel Telecomando</h3>
+                            <p class="hint" style="margin-bottom: 1rem;">Copia questo link e incollalo nell'impostazione "Custom RTMP" dell'app del tuo drone (DJI Pilot, Autel Explorer, ecc.).</p>
+                            <div class="rtmp-url-box">
+                                <label>URL RTMP PER IL DRONE:</label>
+                                <div class="url-row">
+                                    <span class="url-text" id="generated-rtmp-url">rtmp://[IL-TUO-IP]:1935/live/drone</span>
+                                    <button class="btn-copy-rtmp" id="btn-copy-rtmp">📋 Copia</button>
+                                </div>
+                            </div>
+                            <div class="ip-info" style="margin-top: 1rem;">
+                                <p class="hint">Assicurati che il drone e questo PC siano sulla stessa rete WiFi/4G.</p>
+                                <button class="btn-secondary btn-sm" id="btn-detect-ip" style="margin-top: 10px;">Rileva il mio IP Locale</button>
+                            </div>
+                        </div>
+                        <div class="bridge-steps">
+                            <div class="bridge-step">
+                                <div class="step-circle">A</div>
+                                <div class="step-text">
+                                    <h4>Scarica MediaMTX (Ricevitore)</h4>
+                                    <p>È il software "Ponte". Scaricalo, estrailo e avvialo sul tuo PC.</p>
+                                    <a href="https://github.com/bluenviron/mediamtx/releases" target="_blank" style="color: var(--primary); font-size: 0.8rem;">Scarica da GitHub ↗</a>
+                                </div>
+                            </div>
+                            <div class="bridge-step">
+                                <div class="step-circle">B</div>
+                                <div class="step-text">
+                                    <h4>Argos Leggerà il flusso qui:</h4>
+                                    <p>Una volta collegato il drone, incolla questo URL nel campo "Connetti" sopra:</p>
+                                    <code>http://localhost:8888/live/drone/index.m3u8</code>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card live-controls">
+                    <div class="card-header"><h2>Analisi Real-Time</h2></div>
+                    <div class="filter-group">
+                        <label>Target di Ricerca:</label>
+                        <input type="text" id="custom-search" placeholder="Cerca: person, car, dog, helmet...">
+                    </div>
+                    <div class="checkbox-group">
+                        <label class="checkbox-item"><input type="checkbox" id="auto-snapshot" checked> 📸 Snapshot Automatico (>85%)</label>
+                    </div>
+                    <div class="stats-live">
+                        <div class="stat">FPS AI: <span id="fps-ai">0</span></div>
+                        <div class="stat">Detections: <span id="total-live-matches">0</span></div>
+                    </div>
+                    <button class="btn-run" id="btn-toggle-ai-live">Attiva Analisi Video</button>
+                </div>
+
+            </section>
+
+            <!-- Geomatica & Remote Sensing (New Section) -->
+            <section id="geomatica-section" class="geomatica-view hidden">
+                <div class="card geomatica-card">
+                    <div class="card-header">
+                        <h2>🛰️ LABORATORIO GEOMATICA & TELERILEVAMENTO</h2>
+                        <div class="geomatica-controls">
+                            <button class="btn-secondary btn-sm" id="btn-fetch-images">📥 Recupera da Analisi</button>
+                            <button class="btn-thermal btn-sm" id="btn-generate-ortho">🧩 Genera Ortofoto</button>
+                            <button class="btn-secondary btn-sm" id="btn-generate-dtm">⛰️ DTM (Terreno)</button>
+                            <button class="btn-secondary btn-sm" id="btn-generate-dsm">🏢 DSM (Superficie)</button>
+                            <button class="btn-primary btn-sm" id="btn-view-3d">💎 Elabora 3D</button>
+                        </div>
+                    </div>
+                    <div class="geomatica-split-view">
+                        <div class="geo-panel">
+                            <h3>ANTEPRIMA ORTOFOTO / DSM</h3>
+                            <div id="ortho-canvas-container" class="geo-canvas">
+                                <p class="hint">Dati non processati.</p>
+                                <canvas id="ortho-canvas"></canvas>
+                            </div>
+                        </div>
+                        <div class="geo-panel">
+                            <h3>VISUALIZZATORE 3D TATTICO</h3>
+                            <div id="three-container" class="geo-canvas 3d-mode">
+                                <p class="hint">Modello 3D pronto per l'estrusione.</p>
+                                <!-- Three.js will render here -->
+                            </div>
+                        </div>
+                    </div>
+                    <div class="geomatica-footer">
+                        <div class="stat-item">Foto Allineate: <span id="aligned-count">0</span></div>
+                        <div class="stat-item">Precisione Stimata: <span id="geo-accuracy">-- m</span></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Auto-Snapshots Area -->
+            <section id="snapshot-feed" class="snapshot-view card hidden">
+                <div class="card-header"><h2>📸 Istantanee Automatiche SAR</h2></div>
+                <div id="live-snapshots-grid" class="snapshot-grid">
+                    <!-- Auto-captured shots will go here -->
+                </div>
+            </section>
+
+            <!-- Cronologia Section -->
+            <section id="history-section" class="history-view hidden">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>🕒 Registro Missioni SAR</h2>
+                    </div>
+                    <div class="history-empty" id="history-list">
+                        <p class="hint">Nessuna missione registrata in questa sessione.</p>
+                        <ul class="history-items">
+                            <!-- Items will be logged here -->
+                        </ul>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Settings Section -->
+            <section id="settings-section" class="settings-view hidden">
+                <div class="settings-grid">
+                    <!-- Mission Configuration -->
+                    <div class="card settings-card">
+                        <div class="card-header">
+                            <h2>📋 Configurazione Missione</h2>
+                        </div>
+                        <div class="settings-body">
+                            <div class="setting-item">
+                                <label>Nome Responsabile Missione</label>
+                                <input type="text" id="set-operator-name" placeholder="Es. Mario Rossi">
+                            </div>
+                            <div class="setting-item">
+                                <label>ID Operazione SAR</label>
+                                <input type="text" id="set-mission-id" placeholder="Es. SAR-2026-001">
+                            </div>
+                            <div class="setting-item">
+                                <label>Base Operativa / C.O.M.</label>
+                                <input type="text" id="set-base-name" placeholder="Es. Campo Base Amatrice">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- AI & Analysis Parameters -->
+                    <div class="card settings-card">
+                        <div class="card-header">
+                            <h2>🧠 Parametri AI & Analisi</h2>
+                        </div>
+                        <div class="settings-body">
+                            <div class="setting-item">
+                                <label>Soglia Confidenza AI (%): <span id="val-conf">50</span>%</label>
+                                <input type="range" id="set-conf-threshold" min="10" max="95" value="50">
+                                <p class="hint">Valori bassi aumentano i falsi positivi, valori alti potrebbero ignorare target distanti.</p>
+                            </div>
+                            <div class="setting-item">
+                                <label>Frequenza Scansione Live (Frames)</label>
+                                <select id="set-live-freq" class="sar-select" style="margin-left: 0; width: 100%;">
+                                    <option value="1">Massima (Ogni Frame)</option>
+                                    <option value="5" selected>Bilanciata (Ogni 5 Frame)</option>
+                                    <option value="15">Risparmio Energia (Ogni 15 Frame)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- System & Audio -->
+                    <div class="card settings-card">
+                        <div class="card-header">
+                            <h2>⚙️ Sistema & Audio</h2>
+                        </div>
+                        <div class="settings-body">
+                            <div class="setting-item">
+                                <label class="checkbox-item"><input type="checkbox" id="set-auto-save" checked> Salvataggio Automatico Log</label>
+                            </div>
+                            <div class="setting-item">
+                                <label class="checkbox-item"><input type="checkbox" id="set-high-perf"> Modalità Alte Prestazioni (GPU)</label>
+                            </div>
+                            <div class="setting-item">
+                                <div class="btn-group-vertical">
+                                    <button class="btn-secondary" id="btn-clear-history">🗑️ Cancella Cronologia Locale</button>
+                                    <button class="btn-primary" id="btn-save-settings">💾 Salva Configurazione</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Documentation Summary (Repositioned) -->
+                    <div class="card help-card">
+                        <div class="card-header"><h2>📖 Note Operative</h2></div>
+                        <div class="guide-steps-mini">
+                            <p><strong>Drone Bridge:</strong> Usa MediaMTX su porta 1935 per collegare il drone.</p>
+                            <p><strong>Dati GPS:</strong> Solo le foto con EXIF GPS appariranno sulla mappa tattica.</p>
+                            <p><strong>Versione:</strong> 1.0.0-BETA (2026-04-01)</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+
+            <section id="analysis-section" class="batch-view analysis-grid">
+                <!-- Drop Zone (Hidden after upload) -->
+                <div id="drop-zone" class="drop-zone card">
+                    <div class="drop-content">
+                        <div class="drop-icon">📁</div>
+                        <h3>Rilascio File Qui</h3>
+                        <p>Supporta JPG, PNG, WEBP e GIF</p>
+                    </div>
+                </div>
+
+                <!-- Preview Card -->
+                <div id="preview-card" class="card preview-card hidden">
+                    <div class="card-header">
+                        <h2>Anteprima</h2>
+                        <span class="badge" id="image-format">-</span>
+                    </div>
+                    <div class="preview-container">
+                        <canvas id="main-canvas"></canvas>
+                        <img id="image-preview" src="" alt="Anteprima" hidden>
+                    </div>
+                </div>
+
+                <!-- Technical Specs Card -->
+                <div id="info-card" class="card info-card hidden">
+                    <div class="card-header">
+                        <h2>Dati Tecnici</h2>
+                    </div>
+                    <div class="specs-grid">
+                        <div class="spec-item">
+                            <span class="label">Risoluzione</span>
+                            <span class="value" id="spec-resolution">-</span>
+                        </div>
+                        <div class="spec-item">
+                            <span class="label">Dimensioni</span>
+                            <span class="value" id="spec-size">-</span>
+                        </div>
+                        <div class="spec-item">
+                            <span class="label">Aspect Ratio</span>
+                            <span class="value" id="spec-ratio">-</span>
+                        </div>
+                        <div class="spec-item">
+                            <span class="label">Luminosità</span>
+                            <div class="progress-container">
+                                <div class="progress-bar" id="progress-brightness" style="width: 0%"></div>
+                                <span class="value" id="spec-brightness">-%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Color Palette Card -->
+                <div id="palette-card" class="card palette-card hidden">
+                    <div class="card-header">
+                        <h2>Palette Colori</h2>
+                        <button class="btn-icon" id="btn-copy-palette" title="Copia Palette">📋</button>
+                    </div>
+                    <div class="palette-grid" id="palette-colors">
+                        <!-- Colors will be inserted here -->
+                    </div>
+                </div>
+
+                <!-- Contrast Analysis Card -->
+                <div id="contrast-card" class="card contrast-card hidden">
+                    <div class="card-header">
+                        <h2>Analisi Contrasto</h2>
+                    </div>
+                    <div class="contrast-visualization">
+                        <canvas id="histogram-canvas"></canvas>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- New Mission Modal -->
+    <div id="mission-modal" class="modal hidden">
+        <div class="modal-content card mission-init-card">
+            <div class="modal-header">
+                <h2>🛰️ INIZIALIZZAZIONE MISSIONE SAR</h2>
+                <button class="btn-icon" id="btn-close-mission">✖</button>
+            </div>
+            <div class="modal-body mission-form">
+                <p class="hint">Inserisci i parametri tattici per iniziare l'analisi massiva.</p>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Nome Operazione / Emergenza</label>
+                        <input type="text" id="mission-name-input" placeholder="Es. Ricerca Disperso Amatrice">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Responsabile Analisi (Operatore)</label>
+                        <input type="text" id="mission-operator-input" placeholder="Il tuo nome">
+                    </div>
+                    <div class="form-group">
+                        <label>Area Geografica / AOI</label>
+                        <input type="text" id="mission-area-input" placeholder="Es. Valle del Tronto">
+                    </div>
+                </div>
+                <div class="form-footer">
+                    <button class="btn-secondary" id="btn-cancel-mission">Annulla</button>
+                    <button class="btn-primary" id="btn-start-mission-process">Inizia Analisi Tattica</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Magnifier Modal -->
+
+    <div id="magnifier-modal" class="modal hidden">
+        <div class="modal-content card">
+            <div class="modal-header">
+                <h2 id="modal-image-name">Ispezione Dettaglio</h2>
+                <button class="btn-icon" id="btn-close-modal">✖</button>
+            </div>
+            <div class="zoom-box">
+                <img id="modal-image" src="">
+                <div id="zoom-lens" class="zoom-lens"></div>
+            </div>
+            <div id="modal-gps-info" class="gps-overlay-modal"></div>
+        </div>
+    </div>
+
+    <!-- Toast Notifications -->
+    <div id="toast-container"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+# DEPLOY ARGOS SAR ON INFINITYFREE (HTDOCS) 🛰️🛰️🛸
+
+1.  Login to your FTP account (FileZilla) on InfinityFree.
+2.  Navigate to the /htdocs folder.
+3.  Upload the following files:
+    - index.html
+    - style.css
+    - app.js
+    - .htaccess (this file is invisible on some computers, make sure to copy it!)
+
+IMPORTANT:
+- InfinityFree has some limitations (like the 10MB limit per file). 
+- Your current app has only 3 main files and it's very light.
+- All AI work is done in the user's browser, so there is no CPU load on the server!
+
+Piattaforma SAR Pronta al Lancio Online. 🛡️🚁🗺️🏁🚀🌓
+🌎 URL: http://[your-subdomain].infinityfreeapp.com
